@@ -1,0 +1,110 @@
+/* FraudShield motion refinement */
+.fs-countup {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fs-motion-word {
+  display: inline-block;
+  white-space: nowrap;
+}
+.fs-motion-word > span {
+  display: inline-block;
+  animation: fsLetter 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes fsLetter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes fsTextFade {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+@keyframes fsRow {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.mono-content .panel-head h3 {
+  animation: fsTextFade 0.35s ease both;
+}
+.mono-content .stat-top > span:first-child {
+  animation: fsTextFade 0.25s ease both;
+}
+.mono-content tbody tr {
+  animation: fsRow 0.3s ease both;
+}
+.mono-content tbody tr:nth-child(2) {
+  animation-delay: 25ms;
+}
+.mono-content tbody tr:nth-child(3) {
+  animation-delay: 50ms;
+}
+.mono-content tbody tr:nth-child(4) {
+  animation-delay: 75ms;
+}
+.mono-content tbody tr:nth-child(5) {
+  animation-delay: 100ms;
+}
+.mono-content button {
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    border-color 0.15s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fs-motion-word > span,
+  .mono-content .panel-head h3,
+  .mono-content .stat-top > span:first-child,
+  .mono-content tbody tr {
+    animation: none !important;
+  }
+}
+
+/* Startup-only shared element transition. Existing motion rules above are unchanged. */
+.mono-startup.fs-startup-morph {
+  animation: none !important;
+  display: flex !important;
+  pointer-events: auto;
+}
+.fs-startup-morph > svg,
+.fs-startup-morph > .mono-word {
+  transform-origin: top left;
+  will-change: transform, opacity;
+}
+.mono-shell[data-startup-morph="true"] > .mono-sidebar,
+.mono-shell[data-startup-morph="true"] > .mono-content {
+  opacity: 0;
+  pointer-events: none;
+}
+.mono-shell[data-startup-morph="true"] .mono-brand svg,
+.mono-shell[data-startup-morph="true"] .page-overview .v2-hero h1 {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mono-startup.fs-startup-morph {
+    display: none !important;
+  }
+  .mono-shell[data-startup-morph="true"] > .mono-sidebar,
+  .mono-shell[data-startup-morph="true"] > .mono-content,
+  .mono-shell[data-startup-morph="true"] .mono-brand svg,
+  .mono-shell[data-startup-morph="true"] .page-overview .v2-hero h1 {
+    opacity: 1;
+  }
+}

@@ -1,0 +1,1301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FraudShield · System Architecture</title>
+<style>
+  :root{
+    color-scheme:light;
+    --bg:#f6f5f2;
+    --panel:#ffffff;
+    --panel-2:#f4f2ed;
+    --rail:#fbfaf7;
+    --line:#e5e1d9;
+    --line-soft:#efede7;
+    --ink:#23272e;
+    --muted:#555c65;
+    --dim:#5f6771;
+    --accent:#4338ca;
+    --accent-dim:rgba(67,56,202,.07);
+    --accent-line:rgba(67,56,202,.26);
+    --green:#1f7a4d;
+    --red:#b3453a;
+    --violet:#5a4bc4;
+    --blue:#1d5f9e;
+    --mono:"JetBrains Mono","Chakra Petch",ui-monospace,SFMono-Regular,Consolas,monospace;
+    --sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    --r:14px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:var(--sans);font-size:16px;line-height:1.72;
+    -webkit-font-smoothing:antialiased;
+  }
+  body::before{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+    background:
+      radial-gradient(760px 440px at 88% -10%,rgba(67,56,202,.05),transparent 62%),
+      radial-gradient(620px 380px at -8% 104%,rgba(196,164,96,.08),transparent 60%);
+  }
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  code,.mono{font-family:var(--mono)}
+  code{
+    font-size:.85em;background:rgba(67,56,202,.06);border:1px solid rgba(67,56,202,.16);
+    color:#37318f;padding:1px 5px;border-radius:4px;white-space:nowrap;
+  }
+  p{max-width:76ch;color:var(--muted);margin:0 0 14px}
+  p code,.card code,.note code,.layer code{white-space:normal;overflow-wrap:anywhere}
+  strong{color:var(--ink);font-weight:600}
+  ul{margin:0;padding-left:18px;color:var(--muted)}
+  li{max-width:74ch}
+  li + li{margin-top:6px}
+
+  /* ---------------- shell ---------------- */
+  .shell{position:relative;z-index:1;display:grid;grid-template-columns:264px minmax(0,1fr)}
+  .nav{
+    position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto;
+    border-right:1px solid var(--line-soft);background:linear-gradient(180deg,#ffffff,#faf9f5);
+    padding:28px 18px 40px;
+  }
+  .brand{display:flex;align-items:center;gap:11px;margin-bottom:10px}
+  .brand svg{width:28px;height:31px;color:var(--accent);flex:none}
+  .brand strong{display:block;font-family:var(--mono);font-size:14.5px;letter-spacing:.03em;line-height:1.25}
+  .brand small{display:block;color:var(--dim);font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;margin-top:3px}
+  .nav-ver{
+    font-family:var(--mono);font-size:10.5px;color:var(--dim);line-height:1.8;
+    border:1px solid var(--line-soft);border-radius:10px;padding:10px 11px;margin:16px 0 22px;
+  }
+  .nav-ver b{color:var(--accent);font-weight:600}
+  .nav h4{font-family:var(--mono);font-size:9.5px;letter-spacing:.18em;color:var(--dim);text-transform:uppercase;margin:20px 0 6px;font-weight:600}
+  .nav a{
+    display:flex;gap:10px;align-items:baseline;padding:7px 10px;border-radius:8px;border:1px solid transparent;
+    color:var(--muted);font-size:13.3px;line-height:1.35;text-decoration:none;
+  }
+  .nav a .n{font-family:var(--mono);font-size:10px;color:var(--dim);min-width:15px}
+  .nav a:hover{color:var(--ink);background:rgba(67,56,202,.06)}
+  .nav a.active{color:var(--accent);background:var(--accent-dim);border:1px dashed var(--accent-line)}
+  .nav a.active .n{color:var(--accent)}
+
+  main{min-width:0;padding:0 clamp(20px,4vw,56px) 100px;max-width:1240px}
+  section{padding-top:72px;scroll-margin-top:16px}
+  section + section{border-top:1px solid var(--line-soft);margin-top:52px}
+
+  /* ---------------- type ---------------- */
+  .hero{padding:62px 0 10px}
+  .eyebrow{font-family:var(--mono);font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--accent);margin:0 0 16px}
+  h1{font-family:var(--mono);font-size:clamp(29px,4vw,44px);line-height:1.12;letter-spacing:-.015em;margin:0 0 18px;font-weight:600}
+  h1 em{font-style:normal;color:var(--accent)}
+  .lede{max-width:70ch;color:var(--muted);font-size:17px;margin:0 0 28px}
+  h2{font-family:var(--mono);font-size:clamp(19px,2.2vw,23px);letter-spacing:-.01em;margin:0 0 8px;font-weight:600;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  h2 .num{
+    font-size:10.5px;color:var(--accent);border:1px solid var(--accent-line);background:var(--accent-dim);
+    border-radius:999px;padding:4px 9px;letter-spacing:.08em;font-weight:600;
+  }
+  h3{font-family:var(--sans);font-size:16px;margin:28px 0 10px;font-weight:600;letter-spacing:-.005em}
+  h4{font-family:var(--mono);font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin:0 0 10px;font-weight:600}
+  .sub{color:var(--dim);font-size:14px;margin:0 0 26px;max-width:78ch}
+
+  /* ---------------- chips / kpis ---------------- */
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:28px}
+  .chip{
+    font-family:var(--mono);font-size:11px;color:var(--muted);
+    border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:5px 12px;
+  }
+  .chip b{color:var(--accent);font-weight:600}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:0 0 6px}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:15px 17px}
+  .kpi small{display:block;font-family:var(--mono);font-size:9.5px;letter-spacing:.15em;text-transform:uppercase;color:var(--dim);margin-bottom:6px}
+  .kpi strong{font-family:var(--mono);font-size:23px;font-weight:600;color:var(--ink);line-height:1.1;display:block}
+  .kpi span{display:block;color:var(--dim);font-size:11.5px;margin-top:6px}
+
+  /* ---------------- cards ---------------- */
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:20px 22px;margin:16px 0}
+  .card > h3:first-child,.card > h4:first-child{margin-top:0}
+  .card p:last-child{margin-bottom:0}
+  .grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin:18px 0}
+  .grid-2 > .card{margin:0}
+  .note{
+    border-left:2px solid var(--accent);background:rgba(67,56,202,.045);
+    padding:13px 18px;border-radius:0 10px 10px 0;font-size:14px;color:#3c424a;margin:18px 0;max-width:86ch;
+  }
+  .note b{color:var(--accent)}
+  .note p{margin:0;color:inherit;max-width:none}
+  .stat-list{display:grid;gap:2px;margin:0}
+  .stat-row{display:grid;grid-template-columns:150px 1fr;gap:14px;padding:11px 0;border-bottom:1px solid var(--line-soft);font-size:14px}
+  .stat-row:last-child{border-bottom:none}
+  .stat-row b{font-family:var(--mono);font-size:12px;color:var(--accent);font-weight:500;line-height:1.8}
+
+  /* ---------------- tables ---------------- */
+  .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--panel)}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th{
+    text-align:left;font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;
+    color:var(--dim);font-weight:600;padding:12px 15px;background:var(--panel-2);border-bottom:1px solid var(--line);white-space:nowrap;
+  }
+  td{padding:11px 15px;border-bottom:1px solid var(--line-soft);vertical-align:top;color:#333941}
+  tr:last-child td{border-bottom:none}
+  tbody tr:hover td{background:rgba(67,56,202,.035)}
+  td .mono{font-size:12px;color:#37318f}
+  .method{font-family:var(--mono);font-size:10px;letter-spacing:.06em;padding:2px 7px;border-radius:5px;border:1px solid;white-space:nowrap}
+  .m-get{color:var(--green);border-color:rgba(31,122,77,.28);background:rgba(31,122,77,.07)}
+  .m-post{color:var(--accent);border-color:var(--accent-line);background:var(--accent-dim)}
+  .m-patch{color:var(--blue);border-color:rgba(29,95,158,.26);background:rgba(29,95,158,.06)}
+  .m-del{color:var(--red);border-color:rgba(179,69,58,.26);background:rgba(179,69,58,.06)}
+  .m-sse{color:var(--violet);border-color:rgba(90,75,196,.28);background:rgba(90,75,196,.06)}
+  .w-write{color:var(--accent)}
+  .w-read{color:var(--dim)}
+  .nowrap{white-space:nowrap}
+
+  /* ---------------- system graph ---------------- */
+  .graph-shell{
+    border:1px solid var(--line);border-radius:var(--r);background:
+      radial-gradient(700px 420px at 50% -10%,rgba(67,56,202,.045),transparent 65%),var(--rail);
+    padding:6px 6px 2px;overflow-x:auto;
+  }
+  .modgraph{display:block;width:100%;min-width:720px;max-width:1040px;margin:0 auto;height:auto}
+  .col-head{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;fill:var(--dim)}
+  .col-head .big{fill:var(--accent);font-size:13px;letter-spacing:.06em}
+  .g-edge{fill:none;stroke:#cdc7bb;stroke-width:1.3;transition:opacity .16s ease,stroke .16s ease,stroke-width .16s ease}
+  .g-edge.dash{stroke-dasharray:5 5;stroke:#b8b1a3}
+  .g-node{cursor:pointer;outline:none}
+  .g-node rect{fill:#ffffff;stroke:#d6d0c4;stroke-width:1.2;rx:9;transition:fill .16s ease,stroke .16s ease}
+  .g-node:hover rect,.g-node:focus-visible rect{stroke:var(--accent-line);fill:#f7f6ff}
+  .g-node text{font-family:var(--mono);font-size:14px;fill:#2b3037;pointer-events:none}
+  .g-node .sub{font-family:var(--sans);font-size:10.5px;fill:var(--dim);letter-spacing:0}
+  .modgraph.focus .g-node{opacity:.22}
+  .modgraph.focus .g-node.on{opacity:1}
+  .modgraph.focus .g-node.on rect{stroke:var(--accent);fill:#f3f1fd}
+  .modgraph.focus .g-edge{opacity:.08}
+  .modgraph.focus .g-edge.on{opacity:1;stroke:var(--accent);stroke-width:2}
+  .legend{display:flex;flex-wrap:wrap;gap:16px;margin:14px 0 0;font-family:var(--mono);font-size:11px;color:var(--dim);align-items:center}
+  .legend span{display:inline-flex;align-items:center;gap:7px}
+  .legend i{display:inline-block;width:26px;height:0;border-top:1.6px solid #c2bcb0}
+  .legend i.dash{border-top-style:dashed}
+  .legend i.solid-gold{border-color:var(--accent)}
+
+  /* ---------------- layer stack ---------------- */
+  .layers{display:grid;margin:22px 0 6px}
+  .layer{border:1px solid var(--line);border-radius:var(--r);background:linear-gradient(180deg,var(--panel-2),var(--panel));padding:16px 20px}
+  .layer-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .layer-head .pill{font:600 10px/1 var(--mono);color:var(--accent);border:1px solid var(--accent-line);background:var(--accent-dim);border-radius:999px;padding:4px 9px}
+  .layer-head strong{font:600 14px/1.3 var(--mono);letter-spacing:.02em}
+  .layer-head small{font:10.5px/1.4 var(--mono);color:var(--dim);margin-left:auto}
+  .layer p{margin:8px 0 10px;font-size:13.8px;color:var(--muted);max-width:88ch}
+  .files{display:flex;flex-wrap:wrap;gap:6px}
+  .files span{font:11.5px/1.5 var(--mono);color:#4a5058;background:#f8f6f2;border:1px solid var(--line);border-radius:7px;padding:4px 8px}
+  .arrow{position:relative;padding:9px 0 9px 36px;font:10.5px/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+  .arrow::before{content:"";position:absolute;left:25px;top:0;bottom:0;width:1px;background:linear-gradient(180deg,transparent,var(--line),transparent)}
+  .arrow::after{content:"";position:absolute;left:21px;top:50%;width:7px;height:7px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);transform:translateY(-60%) rotate(45deg)}
+
+  /* ---------------- node chain ---------------- */
+  .chain{list-style:none;margin:20px 0 6px;padding:0}
+  .chain li{position:relative;padding:0 0 14px 46px;max-width:none}
+  .chain li::before{content:"";position:absolute;left:15px;top:34px;bottom:0;width:1px;background:var(--line)}
+  .chain li:last-child::before{display:none}
+  .chain .dot{
+    position:absolute;left:0;top:0;width:31px;height:31px;border-radius:10px;display:grid;place-items:center;
+    border:1px solid var(--accent-line);background:var(--accent-dim);color:var(--accent);
+    font:600 11.5px/1 var(--mono);
+  }
+  .chain .card{margin:0;padding:14px 18px}
+  .chain .card strong{display:block;font-family:var(--mono);font-size:13.5px;font-weight:600;line-height:1.5;color:var(--ink)}
+  .chain .card p{margin:5px 0 0;font-size:13.8px;max-width:80ch}
+  .chain .card p:last-child{margin-bottom:0}
+  .where{
+    display:inline-block;margin-top:8px;font-family:var(--mono);font-size:10.5px;color:var(--dim);
+    border:1px solid var(--line);border-radius:6px;padding:2px 8px;
+  }
+
+  /* ---------------- tabs ---------------- */
+  .tabbar{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 18px}
+  .tabbar button{
+    font-family:var(--mono);font-size:11px;letter-spacing:.02em;cursor:pointer;
+    background:var(--panel);border:1px solid var(--line);color:var(--muted);
+    border-radius:999px;padding:7px 13px;transition:all .15s ease;
+  }
+  .tabbar button:hover{color:var(--ink);border-color:var(--accent-line)}
+  .tabbar button.on{background:var(--accent-dim);border-color:var(--accent-line);color:var(--accent)}
+  .panel{display:none}
+  .panel.on{display:block;animation:fade .22s ease}
+  @keyframes fade{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+  .tab-label{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin-right:2px}
+
+  /* ---------------- filter ---------------- */
+  .filter-bar{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin:4px 0 14px}
+  .filter-bar input{
+    flex:1;min-width:220px;background:var(--rail);border:1px solid var(--line);color:var(--ink);
+    border-radius:10px;padding:10px 13px;font-family:var(--mono);font-size:12.5px;outline:none;
+  }
+  .filter-bar input:focus{border-color:var(--accent-line);box-shadow:0 0 0 3px rgba(67,56,202,.08)}
+  .filter-bar button{
+    background:var(--panel);border:1px solid var(--line);color:var(--muted);border-radius:999px;
+    padding:8px 13px;font-family:var(--mono);font-size:11px;cursor:pointer;
+  }
+  .filter-bar button:hover{color:var(--ink);border-color:var(--accent-line)}
+  .filter-bar button.on{background:var(--accent-dim);border:1px dashed var(--accent-line);color:var(--accent)}
+  .count{font-family:var(--mono);font-size:11px;color:var(--dim);margin-left:auto}
+
+  /* ---------------- code block ---------------- */
+  pre.tree{
+    margin:0;padding:18px 20px;background:#fbfaf7;border:1px solid var(--line);border-radius:12px;
+    overflow-x:auto;font-family:var(--mono);font-size:12px;line-height:1.9;color:#3b4148;
+  }
+  pre.tree b{color:var(--accent);font-weight:500}
+  pre.tree i{color:var(--dim);font-style:normal}
+  pre.tree .cmd{color:#2f7d55}
+
+  footer{
+    margin-top:64px;padding-top:24px;border-top:1px solid var(--line-soft);color:var(--dim);
+    font-size:12px;font-family:var(--mono);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  }
+
+  @media (max-width:1000px){
+    .shell{grid-template-columns:1fr}
+    .nav{position:relative;height:auto;border-right:none;border-bottom:1px solid var(--line-soft)}
+    .nav a{display:inline-flex;margin:2px}
+    main{padding-bottom:60px}
+    .stat-row{grid-template-columns:1fr;gap:2px}
+  }
+  @media print{
+    .nav,.filter-bar,.tabbar{display:none}
+    .shell{grid-template-columns:1fr}
+    body{background:#fff;color:#111}
+    body::before{display:none}
+    .panel{display:block!important}
+    .card,.layer,.table-wrap,.graph-shell{break-inside:avoid}
+    p,td{color:#333}
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <aside class="nav">
+    <div class="brand">
+      <svg viewBox="0 0 110 120" fill="none" aria-hidden="true">
+        <path d="M55 9 C67 17 83 23 96 26 Q99 27 99 32 V55 C99 81 82 99 58 111 Q55 113 52 111 C28 99 11 81 11 55 V32 Q11 27 15 26 C29 23 43 17 55 9Z" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M33 59 L48 74 L77 43" stroke="currentColor" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div><strong>FraudShield</strong><small>System architecture</small></div>
+    </div>
+    <div class="nav-ver">
+      API <b>v2.0.0</b> · FastAPI<br>
+      13 routers · <b>49</b> routes<br>
+      12 services · 15 tables
+    </div>
+
+    <h4>Orientation</h4>
+    <a href="#overview"><span class="n">01</span> Overview</a>
+    <a href="#graph"><span class="n">02</span> Module graph</a>
+    <a href="#layers"><span class="n">03</span> Layers &amp; request path</a>
+    <a href="#boot"><span class="n">04</span> Boot &amp; lifecycle</a>
+
+    <h4>Contracts</h4>
+    <a href="#flows"><span class="n">05</span> End-to-end flows</a>
+    <a href="#api"><span class="n">06</span> API reference</a>
+    <a href="#data"><span class="n">07</span> Data &amp; artifacts</a>
+
+    <h4>Behaviour</h4>
+    <a href="#workers"><span class="n">08</span> Workers</a>
+    <a href="#frontend"><span class="n">09</span> Frontend map</a>
+    <a href="#config"><span class="n">10</span> Config &amp; running</a>
+    <a href="#limits"><span class="n">11</span> Design rules</a>
+
+    <h4>Appendix</h4>
+    <a href="#tree"><span class="n">12</span> Code inventory</a>
+  </aside>
+
+  <main>
+
+    <header class="hero">
+      <p class="eyebrow">Local fraud analytics platform · full working architecture</p>
+      <h1>FraudShield — how every <em>module, route and service</em> connects</h1>
+      <p class="lede">
+        A React dashboard talks to a FastAPI service over <code>/api/v1</code>; the API delegates to domain
+        services that read and write one SQLite database, a 45-column master CSV and versioned scikit-learn
+        artifacts. Background threads score imports, evaluate models and monitor drift without blocking the
+        request loop.
+      </p>
+      <div class="chips">
+        <span class="chip"><b>Frontend</b> React 18 + Vite 5</span>
+        <span class="chip"><b>Backend</b> FastAPI 0.141 · Python 3.14</span>
+        <span class="chip"><b>Store</b> SQLite · 1 M+ rows</span>
+        <span class="chip"><b>ML</b> scikit-learn / XGBoost + SHAP</span>
+        <span class="chip"><b>Assistant</b> LangChain + Groq (optional)</span>
+        <span class="chip"><b>Sync</b> Server-Sent Events</span>
+      </div>
+
+      <div class="kpis">
+        <div class="kpi"><small>Routers</small><strong>13</strong><span>one file per HTTP tag</span></div>
+        <div class="kpi"><small>Routes</small><strong>49</strong><span>plus 1 SSE stream</span></div>
+        <div class="kpi"><small>Services</small><strong>12</strong><span>pure Python, no HTTP</span></div>
+        <div class="kpi"><small>SQLite tables</small><strong>15</strong><span>incl. 1 legacy, read-only</span></div>
+        <div class="kpi"><small>Model versions</small><strong>4</strong><span>original + 3 governed</span></div>
+        <div class="kpi"><small>Worker threads</small><strong>4</strong><span>scoring · drift · eval · warmup</span></div>
+      </div>
+    </header>
+
+    <!-- ================= 01 ================= -->
+    <section id="overview">
+      <h2><span class="num">01</span> Overview</h2>
+      <p class="sub">One local desktop installation: no cloud tenancy, no multi-user auth, no write API for fraud verdicts.</p>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>What it does, in one paragraph</h3>
+          <p>
+            <b>Imported transactions</b> (a two-sheet XLSX) become rows in SQLite. A <b>saved pipeline artifact</b>
+            turns each transaction plus its <i>strictly earlier</i> customer history into 30 features and returns a
+            fraud probability. That probability is compared with the artifact's own threshold to raise an
+            <b>alert</b> for review.
+          </p>
+          <div class="note" style="margin-bottom:0">
+            <p><b>Alert ≠ fraud.</b> No surface in the app claims otherwise, and no ground-truth labels exist in the
+            master table, so no accuracy metric is computed anywhere.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Three classes of state</h3>
+          <div class="stat-list">
+            <div class="stat-row">
+              <b>Business data</b>
+              <span><code>transactions</code>, <code>customers</code>, <code>investigation_cases</code>,
+              <code>data/FraudShield_Master.csv</code> — append/update only; imports are irreversible.</span>
+            </div>
+            <div class="stat-row">
+              <b>Results</b>
+              <span><code>fs_prediction_results</code>, <code>fs_prediction_batches</code>,
+              <code>fs_scoring_jobs</code>, <code>fs_auto_predictions</code> — version-scoped, never overwritten by
+              batch or auto runs.</span>
+            </div>
+            <div class="stat-row">
+              <b>Evidence</b>
+              <span><code>fs_imports</code>, <code>fs_import_rows</code>, <code>fs_adaptive_drift</code>,
+              <code>fs_model_evaluations*</code>, <code>models/active_model.json</code>, audit
+              <code>.jsonl</code>, <code>reports/</code> — append-only journals.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 02 ================= -->
+    <section id="graph">
+      <h2><span class="num">02</span> Module graph</h2>
+      <p class="sub">
+        Every HTTP router, the services it calls and the table or file that changes. Hover or focus any node to
+        isolate its connections.
+      </p>
+
+      <div class="graph-shell">
+        <div id="modGraph"></div>
+      </div>
+      <div class="legend">
+        <span><i class="solid-gold"></i> router → service → storage</span>
+        <span><i class="dash"></i> router talks to SQLite directly</span>
+        <span>hover a node to trace one path</span>
+      </div>
+
+      <div class="grid-2" style="margin-top:22px">
+        <div class="card">
+          <h4>How to read it</h4>
+          <p style="margin-bottom:0">
+            Left to right is the direction of a request. A router never touches SQLite through a service's private
+            code: either it calls a service, or it runs its own small query — the dashed edges mark the three
+            routers that do the latter (<code>customers</code>, <code>analytics</code>, <code>cases</code>, plus
+            <code>monitoring</code>'s status reads).
+          </p>
+        </div>
+        <div class="card">
+          <h4>Deliberate cycle break</h4>
+          <p style="margin-bottom:0">
+            <code>auto_scoring</code> and <code>predictions</code> inspect each other's module flags
+            (<code>_batch</code>, <code>_worker</code>, <code>_pause</code>) through imports inside functions, so a
+            manual full-dataset batch and import scoring never run at the same time.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 03 ================= -->
+    <section id="layers">
+      <h2><span class="num">03</span> Layers &amp; a request's path</h2>
+      <p class="sub">Five layers top to bottom, then one concrete call traced through all of them.</p>
+
+      <div class="layers">
+        <div class="layer">
+          <div class="layer-head"><span class="pill">1</span><strong>Presentation</strong><small>:5173 · Vite dev server or dist/</small></div>
+          <p>Single-page shell with 11 views. All data comes from <code>request()</code>; one shared SSE subscription re-fires every <code>useApi</code> query when the database or the active model changes.</p>
+          <div class="files"><span>App.jsx · 11 views</span><span>api.js · fetch + EventSource</span><span>Assistant.jsx</span><span>Markdown.jsx</span><span>style.css</span></div>
+        </div>
+        <div class="arrow">HTTP / JSON · multipart upload · text/event-stream</div>
+
+        <div class="layer">
+          <div class="layer-head"><span class="pill">2</span><strong>API surface</strong><small>:8000 · prefix /api/v1</small></div>
+          <p>App factory, CORS for the two localhost origins, lifespan startup/shutdown, the <code>/health</code> probe and the <code>/events</code> stream. Thirteen routers own validation, status codes and job bookkeeping.</p>
+          <div class="files"><span>main.py</span><span>routers/*.py ×13</span><span>schemas/transaction.py</span></div>
+        </div>
+        <div class="arrow">plain Python calls · shared <code>get_connection()</code></div>
+
+        <div class="layer">
+          <div class="layer-head"><span class="pill">3</span><strong>Domain services</strong><small>backend/services/*.py</small></div>
+          <p>Feature engineering, inference, import parsing, master CSV projection, drift statistics, model registry, prediction history, evaluation orchestration and the LLM assistant. Imported lazily inside handlers where a cycle is possible.</p>
+          <div class="files"><span>prediction_service</span><span>model_registry</span><span>prediction_history</span><span>import_service</span><span>import_management</span><span>master_excel</span><span>auto_scoring</span><span>drift_service</span><span>model_evaluation</span><span>multi_model_analysis</span><span>assistant</span><span>transaction_service</span></div>
+        </div>
+        <div class="arrow">SQL · filesystem · joblib artifacts · CSV · JSON</div>
+
+        <div class="layer">
+          <div class="layer-head"><span class="pill">4</span><strong>Persistence</strong><small>single-process SQLite + files</small></div>
+          <p><code>data/fraudshield.db</code> is authoritative. The master CSV is a derived, atomically replaced projection. Model <code>.pkl</code> files are immutable; only <code>active_model.json</code> is rewritten on activation.</p>
+          <div class="files"><span>fraudshield.db · 15 tables</span><span>FraudShield_Master.csv</span><span>models/*.pkl</span><span>active_model.json</span><span>reports/</span></div>
+        </div>
+        <div class="arrow">optional outbound · only when configured</div>
+
+        <div class="layer">
+          <div class="layer-head"><span class="pill">5</span><strong>External</strong><small>nothing is required for core scoring</small></div>
+          <p>Groq (OpenAI-compatible) answers free-form assistant questions; the browser calls OpenStreetMap Nominatim directly to name a registered coordinate. Both degrade gracefully when unset.</p>
+          <div class="files"><span>api.groq.com/openai/v1</span><span>nominatim.openstreetmap.org</span></div>
+        </div>
+      </div>
+
+      <h3>One request, end to end</h3>
+      <p style="color:var(--dim);font-size:13.5px;margin-top:-4px">Clicking “Analyze” on the Transactions page.</p>
+      <ol class="chain">
+        <li><div class="dot">1</div><div class="card">
+          <strong>App.jsx · MultiModelTransactionAnalysis</strong>
+          <p><code>request('/api/v1/transactions/analyze', 'POST', {transaction_id, explain, top_n})</code></p>
+        </div></li>
+        <li><div class="dot">2</div><div class="card">
+          <strong>api.js · request()</strong>
+          <p><code>fetch</code> to <code>127.0.0.1:8000</code> as JSON; CORS allows the <code>:5173</code> dashboard only.</p>
+        </div></li>
+        <li><div class="dot">3</div><div class="card">
+          <strong>routers/multi_model_analysis.py · analyze_transaction()</strong>
+          <p>Pydantic <code>AnalysisRequest</code>; a bad id or <code>top_n</code> returns 422 before any model runs.</p>
+          <span class="where">validation + HTTP status</span>
+        </div></li>
+        <li><div class="dot">4</div><div class="card">
+          <strong>services/multi_model_analysis.py · analyze()</strong>
+          <p><code>prediction_service.get_context()</code> loads the transaction, the customer and past-only history;
+          <code>make_features()</code> builds the 30-feature vector once.</p>
+        </div></li>
+        <li><div class="dot">5</div><div class="card">
+          <strong>Four artifacts in a loop</strong>
+          <p>For each of <code>original</code>, <code>hist_gradient_boosting</code>, <code>random_forest</code>,
+          <code>logistic_regression</code>: <code>predict_proba</code>, save to prediction history, then a permutation
+          SHAP pass for contributions.</p>
+        </div></li>
+        <li><div class="dot">6</div><div class="card">
+          <strong>JSON → React</strong>
+          <p><code>{models[], alerting_models, model_disagreement}</code> renders four cards and SHAP bars; a single
+          model failing is returned as data, not a 500.</p>
+        </div></li>
+      </ol>
+    </section>
+
+    <!-- ================= 04 ================= -->
+    <section id="boot">
+      <h2><span class="num">04</span> Boot &amp; lifecycle</h2>
+      <p class="sub">Everything below runs inside FastAPI's <code>lifespan</code> before the first request is served — order matters.</p>
+
+      <ol class="chain">
+        <li><div class="dot">1</div><div class="card">
+          <strong>initialize_database()</strong>
+          <p>Creates <code>transactions</code>, <code>customers</code>, <code>investigation_cases</code> and four indexes if absent. Idempotent, so restarts are safe.</p>
+          <span class="where">backend/database.py</span>
+        </div></li>
+        <li><div class="dot">2</div><div class="card">
+          <strong>backup_legacy_once() → prediction_history.initialize()</strong>
+          <p>If the old <code>model_predictions</code> table has data and the new schema does not exist yet, a verified SQLite snapshot is written first (<code>PRAGMA quick_check</code> twice, retried atomic rename on Windows locks). Then <code>fs_prediction_results</code> / <code>fs_prediction_batches</code> are created.</p>
+          <span class="where">services/prediction_history.py</span>
+        </div></li>
+        <li><div class="dot">3</div><div class="card">
+          <strong>import_management.setup()</strong>
+          <p>Creates the durable import journal: <code>fs_imports</code> and <code>fs_import_rows</code> — the ledger that later tells auto-scoring and drift monitoring exactly which rows each import produced.</p>
+          <span class="where">services/import_management.py</span>
+        </div></li>
+        <li><div class="dot">4</div><div class="card">
+          <strong>master_excel.initialize_master()</strong>
+          <p>Rebuilds <code>data/FraudShield_Master.csv</code> from SQLite if it is missing, or recovers any import left in <code>master_sync_pending</code> — the crash-recovery point of the import pipeline. Recovered jobs are re-queued for scoring.</p>
+          <span class="where">services/master_excel.py</span>
+        </div></li>
+        <li><div class="dot">5</div><div class="card">
+          <strong>auto_scoring.setup() + start()</strong>
+          <p>Creates <code>fs_scoring_jobs</code> / <code>fs_auto_predictions</code>, then starts the single import-scoring worker unless <code>FRAUDSHIELD_AUTO_SCORE=0</code> or a paused job exists.</p>
+          <span class="where">services/auto_scoring.py</span>
+        </div></li>
+        <li><div class="dot">6</div><div class="card">
+          <strong>model_evaluation.recover()</strong>
+          <p>Any evaluation left <code>queued</code>/<code>running</code> by a previous process is respawned; anything <code>cancelling</code> is finalised as cancelled.</p>
+          <span class="where">services/model_evaluation.py</span>
+        </div></li>
+        <li><div class="dot">7</div><div class="card">
+          <strong>drift_service.start_monitor()</strong>
+          <p>Starts the adaptive PSI loop only when <code>FRAUDSHIELD_AUTO_DRIFT=1</code> (the launcher sets it). Otherwise the service stays available but idle and <code>/monitoring/status</code> reports <code>disabled</code>.</p>
+          <span class="where">services/drift_service.py</span>
+        </div></li>
+        <li><div class="dot">8</div><div class="card">
+          <strong>Assistant warm-up thread</strong>
+          <p>Imports the LangChain chain and resolves the saved model in the background so the first chat message is not slowed by imports. Failures are swallowed — the API still boots.</p>
+          <span class="where">backend/main.py → assistant.warmup()</span>
+        </div></li>
+        <li><div class="dot">9</div><div class="card">
+          <strong>Shutdown</strong>
+          <p>Stops the drift monitor and signals the scoring worker. Long imports and batches are intentionally not killed mid-row; their durable job rows resume or report interruption on the next boot.</p>
+          <span class="where">lifespan finally block</span>
+        </div></li>
+      </ol>
+    </section>
+
+    <!-- ================= 05 ================= -->
+    <section id="flows">
+      <h2><span class="num">05</span> End-to-end flows</h2>
+      <p class="sub">The eight behaviours that define the project. Pick one — each is written as the exact call order the code follows.</p>
+
+      <div data-tabs>
+        <div class="tabbar" role="tablist">
+          <button data-tab="a">A · Import</button>
+          <button data-tab="b">B · Predict + SHAP</button>
+          <button data-tab="c">C · Four models</button>
+          <button data-tab="d">D · Batch &amp; auto</button>
+          <button data-tab="e">E · Drift (PSI)</button>
+          <button data-tab="f">F · Activation</button>
+          <button data-tab="g">G · Evaluation</button>
+          <button data-tab="h">H · Assistant</button>
+        </div>
+
+        <div class="panel" data-panel="a">
+          <h3>A · Import — two-sheet XLSX to SQLite to master CSV</h3>
+          <ol class="chain">
+            <li><div class="dot">1</div><div class="card"><strong>POST /transactions/import</strong>
+              <p>The browser uses <code>XHR</code> instead of fetch only to show upload percentage. The server rejects non-<code>.xlsx</code>, empty files, files over <code>FRAUDSHIELD_IMPORT_MAX_MB</code>, an already-active import (<code>409</code>) and a pending master sync (<code>503</code>).</p>
+              <span class="where">ImportTransactions · routers/transaction_import.upload</span></div></li>
+            <li><div class="dot">2</div><div class="card"><strong>Temp file + job row + preview thread</strong>
+              <p>The upload streams to a <code>NamedTemporaryFile</code>, <code>fs_imports</code> gets a <code>previewing</code> row, and a daemon thread runs <code>preview_workbook()</code>: exactly two sheets (<code>Transactions</code>, <code>Customers</code>), unique headers, per-row validation, duplicate detection in a scratch SQLite, customer-existence checks. Nothing in the real database is written.</p>
+              <span class="where">services/import_service.preview_workbook</span></div></li>
+            <li><div class="dot">3</div><div class="card"><strong>Human confirmation gate</strong>
+              <p>Status becomes <code>awaiting_confirmation</code> with counts of new / existing / invalid / unknown-customer rows. The UI requires <b>both</b> acknowledgements (verified file, no undo) and re-sends the filename; the server rejects a mismatch, a zero-new-row import, or a job that is not awaiting confirmation.</p>
+              <span class="where">POST /import/{job_id}/confirm · /cancel</span></div></li>
+            <li><div class="dot">4</div><div class="card"><strong>Atomic commit</strong>
+              <p><code>import_transactions()</code> opens <code>BEGIN IMMEDIATE</code>, inserts customers first, then transactions with <code>INSERT OR IGNORE … RETURNING</code> in batches, recording every inserted id in <code>fs_import_rows</code>. It sets <code>status='master_sync_pending'</code> <i>inside the same transaction</i>. Any exception rolls both sheets back.</p>
+              <span class="where">services/import_service.import_transactions</span></div></li>
+            <li><div class="dot">5</div><div class="card"><strong>Master CSV projection</strong>
+              <p><code>sync_master()</code> streams every transaction, recomputes features, appends in insertion order, verifies header and row count, then <code>os.replace()</code>s the temp file over the master. A failure leaves <code>master_sync_pending</code> and blocks further imports until a restart retries.</p>
+              <span class="where">services/master_excel.sync_master</span></div></li>
+            <li><div class="dot">6</div><div class="card"><strong>Fan-out after commit</strong>
+              <p>If rows were inserted, <code>auto_scoring.enqueue(job_id)</code> scores them in the background and <code>drift_service.request_monitoring()</code> wakes the PSI loop. Both are fire-and-forget: a failure is logged, the import stays completed, and the UI hears about it through SSE.</p>
+              <span class="where">routers/transaction_import._commit</span></div></li>
+          </ol>
+        </div>
+
+        <div class="panel" data-panel="b">
+          <h3>B · Single prediction + SHAP explanation</h3>
+          <ol class="chain">
+            <li><div class="dot">1</div><div class="card"><strong>POST /predictions {transaction_id}</strong>
+              <p><code>predict()</code> loads the transaction and customer, pulls all earlier customer rows (index <code>idx_tx_customer_time</code>), builds the feature frame in the bundle's own feature order, and calls <code>predict_proba</code>.</p></div></li>
+            <li><div class="dot">2</div><div class="card"><strong>Alert decision + persistence</strong>
+              <p><code>alert = probability &gt;= threshold</code>, where the threshold comes from the artifact, not a constant. Stored with <code>source='single'</code> and <code>overwrite=True</code>, so a deliberate re-run refreshes this transaction's row for the active version only.</p></div></li>
+            <li><div class="dot">3</div><div class="card"><strong>GET /explanations/{id}</strong>
+              <p>Transforms the same single-row frame through <code>named_steps['preprocessor']</code>, runs <code>shap.TreeExplainer</code> on <code>named_steps['classifier']</code>, takes the positive-class vector from list / 3-D shapes, and returns top-N absolute contributions plus the unit caveat: log-odds, not percentage points.</p></div></li>
+            <li><div class="dot">4</div><div class="card"><strong>Plain-language rendering</strong>
+              <p>The UI maps each feature through <code>readableFeature()</code> and <code>describeContribution()</code>, stating what the recorded data was (“device ID is X”, “amount is ₹Y”) and that direction is association, not cause.</p></div></li>
+          </ol>
+        </div>
+
+        <div class="panel" data-panel="c">
+          <h3>C · Four-model analysis (on demand, idempotent)</h3>
+          <ol class="chain">
+            <li><div class="dot">1</div><div class="card"><strong>One feature vector, four artifacts</strong>
+              <p><code>analyze()</code> computes context and features once, then loops <code>original</code>, <code>hist_gradient_boosting</code>, <code>random_forest</code>, <code>logistic_regression</code>. An existing saved score for that transaction+version is <b>reused</b> (<code>prediction_status:'reused'</code>); only missing ones are scored and persisted with <code>INSERT OR IGNORE</code>, behind a per-version lock.</p></div></li>
+            <li><div class="dot">2</div><div class="card"><strong>Model-specific SHAP</strong>
+              <p>Each model gets a permutation explainer over a cached 12-transaction reference sample. Mixed categorical/numeric inputs are encoded numerically for the masker and decoded back before every prediction, so string categories never reach subtraction. A result is rejected unless <code>base + Σcontributions ≈ predict_proba</code> within 0.02.</p>
+              <span class="where">services/multi_model_analysis.explain_prediction</span></div></li>
+            <li><div class="dot">3</div><div class="card"><strong>Disagreement summary</strong>
+              <p>The response carries <code>completed_models</code>, <code>alerting_models</code> and <code>model_disagreement</code> (some — not all — models alert). Per-model failures are returned as data, not a 500, so a missing artifact cannot break the page.</p></div></li>
+          </ol>
+        </div>
+
+        <div class="panel" data-panel="d">
+          <h3>D · Manual batch + automatic import scoring</h3>
+          <ol class="chain">
+            <li><div class="dot">1</div><div class="card"><strong>POST /predictions/batch/start</strong>
+              <p>Refuses (<code>409</code>) if another batch runs, automatic scoring is active, or there is nothing left to score. It first tries <code>auto_scoring.resume()</code>; otherwise it creates or resumes a row in <code>fs_prediction_batches</code> and starts <code>_batch_worker</code>.</p></div></li>
+            <li><div class="dot">2</div><div class="card"><strong>Per-customer loop</strong>
+              <p>For each customer: load rows in time order, compute each transaction's features from its own past slice (<code>bisect</code> on timestamps), batch <code>predict_proba</code> over the pending frame, skip non-finite probabilities, save with <code>source='batch'</code>. Existing rows are skipped, so the job is resumable.</p></div></li>
+            <li><div class="dot">3</div><div class="card"><strong>Automatic scoring worker</strong>
+              <p>Independent path: <code>fs_scoring_jobs</code> rows are created by imports; the worker walks <code>fs_import_rows</code> in 100-row pages with a durable <code>last_rowid</code> cursor, pins the active model version at dequeue time, and commits each prediction plus counter increment. It never overwrites a manual or batch result.</p></div></li>
+            <li><div class="dot">4</div><div class="card"><strong>Mutual exclusion &amp; stop</strong>
+              <p>Both paths poll each other's <code>_batch['running']</code> flag and wait 2 s rather than overlap. <b>Stop</b> finishes the current transaction or customer; progress is re-read from the database, so a restart resumes instead of claiming completion.</p></div></li>
+          </ol>
+        </div>
+
+        <div class="panel" data-panel="e">
+          <h3>E · Drift monitoring (PSI over imports)</h3>
+          <ol class="chain">
+            <li><div class="dot">1</div><div class="card"><strong>Job discovery</strong>
+              <p>The loop looks for <code>fs_imports</code> rows with status <code>completed</code> that have no <code>fs_adaptive_drift</code> entry, ordered by the physical row position of their transactions.</p></div></li>
+            <li><div class="dot">2</div><div class="card"><strong>Read the engineered master</strong>
+              <p>Only the seven monitored columns are streamed from the master CSV in 50 000-row chunks and filtered to that job's ids; a count mismatch raises “synchronization required” instead of comparing a partial set.</p></div></li>
+            <li><div class="dot">3</div><div class="card"><strong>PSI vs. adaptive reference</strong>
+              <p><code>calculate_psi</code> (shared with <code>modules/fraud_intelligence.py</code>) builds reference-derived numeric quantile bins or categorical counts, adds a 1e-6 pseudocount, and sums <code>(cur−ref)·ln(cur/ref)</code>. Thresholds: <code>&lt;0.10 Low</code>, <code>&lt;0.25 Moderate</code>, else <code>High</code>.</p></div></li>
+            <li><div class="dot">4</div><div class="card"><strong>Gated baseline update</strong>
+              <p>The reference only advances when the batch has ≥ 500 rows and every monitored feature is Low drift. High-drift imports are flagged <i>without</i> polluting the baseline — the safety property of the whole module.</p></div></li>
+            <li><div class="dot">5</div><div class="card"><strong>Three extra views</strong>
+              <p><code>rolling</code> (previous evaluated imports vs. this one), <code>historical</code> (fixed initial reference vs. everything since) and <code>feature_quality</code> (missing/invalid/constant/low-variability, history coverage) are appended to the latest journal entry and read by <code>/monitoring/status</code>.</p></div></li>
+          </ol>
+        </div>
+
+        <div class="panel" data-panel="f">
+          <h3>F · Model activation</h3>
+          <ol class="chain">
+            <li><div class="dot">1</div><div class="card"><strong>GET /models</strong>
+              <p>Lists <code>original</code> plus every validly-named file in <code>models/versions</code>, with available/active flags, threshold, feature count and status. Unreadable artifacts are reported as unavailable rather than crashing the page.</p></div></li>
+            <li><div class="dot">2</div><div class="card"><strong>Guardrails in the UI</strong>
+              <p>The dialog requires a reason of 8–500 characters, and Activate stays disabled while <code>GET /transactions/import/active</code> reports an import — polled every 4 s. This is a UI safety rule; the server does not reject activation during an import.</p></div></li>
+            <li><div class="dot">3</div><div class="card"><strong>POST /models/{version}/activate</strong>
+              <p>Server-side checks: explicit <code>approved</code>, reason length, artifact loadable, and <b>identical feature schema</b> to the current model. Then <code>active_model.json</code> is written to a temp file and atomically replaced, and an audit line is appended. No <code>.pkl</code> is ever modified.</p></div></li>
+            <li><div class="dot">4</div><div class="card"><strong>Effect</strong>
+              <p>New single/batch/auto predictions use the new version immediately (registry cache keyed by file mtime/size). Stored predictions are untouched — history is version-scoped — and SSE signals every open page that the model file changed.</p></div></li>
+          </ol>
+        </div>
+
+        <div class="panel" data-panel="g">
+          <h3>G · Model comparison evaluation</h3>
+          <ol class="chain">
+            <li><div class="dot">1</div><div class="card"><strong>POST /model-evaluations {versions, sample_size}</strong>
+              <p>Validates 1–12 unique versions, identical feature schemas, and only one run at a time. The input transaction ids are snapshotted <b>once</b> (all rows, or <code>ORDER BY RANDOM()</code> for a sample), so every model sees the same set.</p></div></li>
+            <li><div class="dot">2</div><div class="card"><strong>Worker</strong>
+              <p>Pages through inputs that lack results, computes features once per transaction, predicts with every bundle, and writes per-model <code>inference_ms</code>. Cancellation is cooperative: a <code>cancelling</code> status is checked before each row and finalised on exit.</p></div></li>
+            <li><div class="dot">3</div><div class="card"><strong>GET /model-evaluations/{run_id}</strong>
+              <p>Returns per-model aggregates (evaluated, alerts, alert rate, mean/min/max probability, mean/total inference), risk-band buckets and up to 100 alert disagreements. It states explicitly that without ground-truth labels there is no accuracy, precision or recall.</p></div></li>
+          </ol>
+        </div>
+
+        <div class="panel" data-panel="h">
+          <h3>H · Assistant (read-only agent)</h3>
+          <ol class="chain">
+            <li><div class="dot">1</div><div class="card"><strong>Two tools only</strong>
+              <p><code>query_database</code>: one <code>SELECT</code>/<code>WITH</code> statement, validated (no semicolons, comments, PRAGMA or DDL), executed on a <code>mode=ro</code> connection with <code>PRAGMA query_only</code>, capped at 200 rows and 8 s. <code>explain_transaction</code>: the deterministic scoring/SHAP pipeline for one id.</p></div></li>
+            <li><div class="dot">2</div><div class="card"><strong>Chain</strong>
+              <p><code>ChatPromptTemplate</code> (system rules + stored memory + question) → <code>ChatGroq(bind_tools(TOOLS))</code> → tool loop → <code>StrOutputParser</code>. Model and base URL are configurable; temperature is kept low for factual answers.</p></div></li>
+            <li><div class="dot">3</div><div class="card"><strong>Memory without a service</strong>
+              <p>Turns are written to <code>fs_assistant_memory</code> keyed by the browser's session id, trimmed to the newest 20 turns. <code>DELETE /assistant/memory/{id}</code> forgets a session.</p></div></li>
+            <li><div class="dot">4</div><div class="card"><strong>Offline fallback</strong>
+              <p>With no API key the assistant still answers a transaction question with a complete Markdown brief (verdict, model table, plain-language drivers, caveats) generated locally by <code>local_explanation_markdown()</code>; free-form questions return a setup message. That is why the UI shows a provider status instead of an error.</p></div></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 06 ================= -->
+    <section id="api">
+      <h2><span class="num">06</span> API reference</h2>
+      <p class="sub">All routes live under <code>/api/v1</code> except <code>/health</code>. Paths below are literal. “Writes” lists the only state a call may change.</p>
+
+      <div class="filter-bar">
+        <input id="apiFilter" type="search" placeholder="Filter by path, handler, service or table…" aria-label="Filter API routes" />
+        <button class="on" data-tag="all">All</button>
+        <button data-tag="Transactions">Transactions</button>
+        <button data-tag="Prediction">Prediction</button>
+        <button data-tag="Imports">Imports</button>
+        <button data-tag="Analytics">Analytics</button>
+        <button data-tag="Models">Models</button>
+        <button data-tag="Monitoring">Monitoring</button>
+        <button data-tag="Assistant">Assistant</button>
+        <span class="count" id="apiCount"></span>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Method</th><th>Path</th><th>Handler</th><th>Service / logic</th><th>Writes</th></tr></thead>
+          <tbody id="apiBody"></tbody>
+        </table>
+      </div>
+
+      <div class="note">
+        <p><b>Status codes are meaningful.</b> <code>422</code> validation · <code>404</code> unknown id ·
+        <code>409</code> conflicting job state · <code>410</code> temp workbook gone · <code>413</code> upload cap ·
+        <code>503</code> model/registry/SHAP unavailable. The browser surfaces <code>detail</code> verbatim.</p>
+      </div>
+    </section>
+
+    <!-- ================= 07 ================= -->
+    <section id="data">
+      <h2><span class="num">07</span> Data &amp; artifacts</h2>
+      <p class="sub">15 tables in <code>data/fraudshield.db</code>, plus the files that carry state the database does not.</p>
+
+      <div data-tabs>
+        <div class="tabbar">
+          <button data-tab="tables">15 SQLite tables</button>
+          <button data-tab="files">Files that carry state</button>
+          <button data-tab="features">30 model features</button>
+        </div>
+
+        <div class="panel" data-panel="tables">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Table</th><th>Owner</th><th>Grain</th><th>Purpose</th></tr></thead>
+              <tbody>
+                <tr><td><code>transactions</code></td><td>database.py</td><td>1 row / transaction_id</td><td>16 normalised columns + <code>raw_json</code> (keeps <code>Class</code>, <code>fraud_type</code> without treating them as predictions)</td></tr>
+                <tr><td><code>customers</code></td><td>database.py</td><td>1 row / customer_id</td><td>registered coordinates + account creation date</td></tr>
+                <tr><td><code>investigation_cases</code></td><td>database.py</td><td>1 row / transaction, UNIQUE</td><td>open / investigating / closed + notes</td></tr>
+                <tr><td><code>fs_imports</code></td><td>import_management</td><td>1 row / import job</td><td>durable status, preview JSON, result JSON, error</td></tr>
+                <tr><td><code>fs_import_rows</code></td><td>import_management</td><td>job × kind × record</td><td>which customers and transactions a job inserted — the join key for scoring and drift</td></tr>
+                <tr><td><code>fs_prediction_results</code></td><td>prediction_history</td><td>transaction × model_version</td><td>probability, threshold, alert flag, source, scored_at</td></tr>
+                <tr><td><code>fs_prediction_batches</code></td><td>prediction_history</td><td>1 row / manual batch run</td><td>resumable run status, error, timestamps</td></tr>
+                <tr><td><code>fs_scoring_jobs</code></td><td>auto_scoring</td><td>1 row / import job</td><td>row cursor + processed/scored/skipped/failed counters</td></tr>
+                <tr><td><code>fs_auto_predictions</code></td><td>auto_scoring</td><td>1 row / transaction</td><td>links an import to the predictions it produced</td></tr>
+                <tr><td><code>fs_model_evaluations</code></td><td>model_evaluation</td><td>1 row / run</td><td>status, versions, progress, error</td></tr>
+                <tr><td><code>fs_model_evaluation_inputs</code></td><td>model_evaluation</td><td>run × transaction</td><td>the frozen snapshot every selected model scores</td></tr>
+                <tr><td><code>fs_model_evaluation_results</code></td><td>model_evaluation</td><td>run × transaction × version</td><td>probability, alert, <code>inference_ms</code></td></tr>
+                <tr><td><code>fs_adaptive_drift</code></td><td>drift_service</td><td>1 row / evaluated import</td><td>PSI result JSON + optional adaptive reference snapshot</td></tr>
+                <tr><td><code>fs_assistant_memory</code></td><td>assistant</td><td>1 row / chat turn</td><td>per-session conversation, capped at 20 turns</td></tr>
+                <tr><td><code>model_predictions</code></td><td><i>legacy</i></td><td>—</td><td>read-only; surfaced as <code>legacy_unverified</code>, never assigned a model version</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel" data-panel="files">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Path</th><th>Role</th></tr></thead>
+              <tbody>
+                <tr><td><code>models/active_model.json</code></td><td>active version + previous + reason + timestamp. Rewritten atomically via <code>os.replace</code>.</td></tr>
+                <tr><td><code>models/fraud_model.pkl</code></td><td>“original” bundle: <code>{model, features, threshold, model_name, …}</code></td></tr>
+                <tr><td><code>models/versions/*.pkl</code></td><td>candidate bundles; must share the exact feature schema to be activatable</td></tr>
+                <tr><td><code>models/model_management_audit.jsonl</code></td><td>append-only activation evidence</td></tr>
+                <tr><td><code>data/FraudShield_Master.csv</code></td><td>45 columns = 16 raw + 2 labels + 3 customer + 24 engineered features. Rebuilt per import, verified by row count before replace.</td></tr>
+                <tr><td><code>reports/fraud_intelligence/automatic/baseline.csv</code></td><td>current adaptive PSI reference sample</td></tr>
+                <tr><td><code>reports/fraud_intelligence/automatic/history.jsonl</code></td><td>append-only drift journal read by <code>/monitoring/history</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel" data-panel="features">
+          <div class="card" style="margin-top:0">
+            <p>Built by <code>make_features(tx, customer, history)</code> where <code>history</code> contains only rows with <code>timestamp &lt; tx.timestamp</code>.</p>
+            <div class="files">
+              <span>amount</span><span>card_present</span><span>is_international</span><span>transaction_hour</span>
+              <span>transaction_day</span><span>is_weekend</span><span>account_age_days</span><span>distance_from_home_km</span>
+              <span>device_change</span><span>transactions_last_1h</span><span>transactions_last_24h</span><span>failed_attempts_24h</span>
+              <span>customer_prior_transaction_count</span><span>customer_avg_amount_prior</span><span>customer_std_amount_prior</span>
+              <span>amount_deviation_ratio</span><span>unusual_transaction_time</span><span>new_merchant_for_customer</span>
+              <span>new_payee</span><span>has_time_history</span><span>has_merchant_history</span><span>has_payee_history</span>
+              <span>hours_since_last_transaction</span><span>transactions_last_7d</span><span>transactions_last_30d</span>
+              <span>unique_payees_last_30d</span><span>amount_vs_recent_average</span><span>transaction_type</span>
+              <span>transaction_subtype</span><span>merchant_category</span>
+            </div>
+            <div class="note" style="margin-bottom:0">
+              <p>Timestamps are stored UTC; the source dataset's naive local clock is interpreted with
+              <code>FRAUDSHIELD_SOURCE_TIMEZONE</code> (default <code>Asia/Kolkata</code>) for hour-of-day features
+              and account age.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 08 ================= -->
+    <section id="workers">
+      <h2><span class="num">08</span> Workers &amp; concurrency</h2>
+      <p class="sub">One machine, mostly one process; correctness comes from four threads, SQLite transactions and explicit flags.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Worker</th><th>Started</th><th>Durable cursor</th><th>Exclusion rule</th></tr></thead>
+          <tbody>
+            <tr><td><code>_preview</code> / <code>_commit</code></td><td>per import request</td><td><code>fs_imports.status</code></td><td>global <code>_active</code> token → one import at a time</td></tr>
+            <tr><td><code>_batch_worker</code></td><td><code>POST /batch/start</code></td><td><code>fs_prediction_batches</code> + existing rows</td><td><code>_batch_lock</code>; refuses while auto-scoring runs</td></tr>
+            <tr><td><code>auto_scoring._run</code></td><td>lifespan / enqueue</td><td><code>fs_scoring_jobs.last_rowid</code></td><td>pauses while <code>_batch['running']</code></td></tr>
+            <tr><td><code>drift_service._loop</code></td><td>lifespan (if enabled)</td><td><code>fs_adaptive_drift</code> rows</td><td>single thread; wake event after imports</td></tr>
+            <tr><td><code>model_evaluation._run</code></td><td><code>POST /model-evaluations</code></td><td>results table (missing rows)</td><td>one run globally; cooperatively cancellable</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h4>Why it survives a restart</h4>
+          <p style="margin-bottom:0">Import, scoring, drift and evaluation state all live in tables, not memory. On boot the app retries a pending master sync, re-enqueues recovered imports, resumes paused scoring, respawns an interrupted evaluation and restores the drift baseline from the journal. In-memory preview files are the one exception — they are reported as <code>preview_expired</code> honestly.</p>
+        </div>
+        <div class="card">
+          <h4>Connection discipline</h4>
+          <p style="margin-bottom:0">Every service uses one context manager: <code>get_connection()</code> sets <code>PRAGMA foreign_keys=ON</code>, commits on success, rolls back on exception, always closes. Long workers open short-lived connections per batch so a slow CSV read never holds a write lock. Explicit <code>BEGIN IMMEDIATE</code> is used where read-then-write races matter.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 09 ================= -->
+    <section id="frontend">
+      <h2><span class="num">09</span> Frontend map</h2>
+      <p class="sub">Eleven navigation entries in three groups. Views mount lazily on first visit, then stay alive with <code>display:none</code> to preserve state.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Nav item</th><th>Component</th><th>Primary endpoints</th><th>What it shows</th></tr></thead>
+          <tbody>
+            <tr><td>Overview</td><td>Overview</td><td><code>/analytics/overview</code>, <code>/analytics/transaction-trends?full_history</code>, <code>/analytics/merchant-categories</code>, <code>/transactions?page_size=7</code>, <code>/predictions/customer-summary</code></td><td>volume KPIs, full-history trend, merchant donut, recent ledger</td></tr>
+            <tr><td>Transactions</td><td>Transactions + MultiModelTransactionAnalysis</td><td><code>/transactions</code>, <code>POST /transactions/analyze</code></td><td>filtered ledger and the four-model SHAP workbench</td></tr>
+            <tr><td>Import transactions</td><td>ImportTransactions</td><td><code>POST /transactions/import</code>, <code>/import/{id}</code>, <code>/import/{id}/confirm|cancel</code>, <code>/import/history</code></td><td>preview → acknowledgement → progress → permanent history</td></tr>
+            <tr><td>Fraud detection · Single</td><td>Predictions</td><td><code>POST /predictions</code>, <code>/predictions/model</code>, <code>/explanations/{id}</code>, <code>/transactions/{id}</code>, <code>/customers/{id}</code></td><td>probability vs threshold, context, plain-language SHAP</td></tr>
+            <tr><td>Fraud detection · Batch</td><td>BatchAnalysis</td><td><code>/predictions/batch/*</code>, <code>/predictions/customers</code>, <code>/predictions/customer-summary</code></td><td>resumable scoring progress and customer risk directory</td></tr>
+            <tr><td>Customers</td><td>Customers + RegisteredLocation</td><td><code>/customers/{id}</code>, <code>/customers/{id}/transactions</code></td><td>profile, lifetime stats, reverse-geocoded area, recent rows</td></tr>
+            <tr><td>Analytics</td><td>Analytics</td><td><code>/analytics/merchant-categories</code>, <code>/status-distribution</code>, <code>/transaction-trends?days=90</code></td><td>two monochrome donuts + trend, scored-customer KPIs</td></tr>
+            <tr><td>Investigations</td><td>Cases</td><td><code>GET/POST /cases</code>, <code>PATCH /cases/{id}</code></td><td>case queue with open / investigating / closed transitions</td></tr>
+            <tr><td>AI assistant</td><td>Assistant + Markdown</td><td><code>/assistant/status</code>, <code>/flagged</code>, <code>/chat</code>, <code>/explain/{id}</code>, <code>DELETE /memory/{id}</code></td><td>markdown answers with tables, suggested questions, source-of-truth limits</td></tr>
+            <tr><td>System monitoring</td><td>Monitoring</td><td><code>/monitoring/status</code>, <code>/monitoring/history</code>, <code>/health</code></td><td>DB counts, model threshold, live drift worker + PSI table, evaluation history</td></tr>
+            <tr><td>Model management</td><td>ModelManagement</td><td><code>/models</code>, <code>POST /models/{v}/activate</code>, <code>/transactions/import/active</code></td><td>registry, guarded activation dialog, audit context</td></tr>
+            <tr><td>Model comparisons</td><td>ModelComparisons</td><td><code>POST /model-evaluations</code>, <code>/model-evaluations</code>, <code>/{run_id}</code>, <code>/dataset-size</code></td><td>run setup, progress, alert rates, distributions, disagreements</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h4>Live sync contract</h4>
+          <p style="margin-bottom:0"><code>api.js</code> keeps one <code>EventSource</code> for <code>/api/v1/events</code>. The server compares <code>PRAGMA data_version</code> plus the mtime of <code>active_model.json</code> once a second and emits <code>event: change</code> only when either moved, otherwise a heartbeat comment. Any successful non-GET also triggers a local 150 ms debounced notify. On connection error the client falls back to a 5 s poll. Each <code>useApi</code> aborts its in-flight request on unmount and de-duplicates renders by comparing serialized payloads.</p>
+        </div>
+        <div class="card">
+          <h4>Rendering rules that matter</h4>
+          <p style="margin-bottom:0">Charts are monochromatic per theme — one hue with opacity stepped by rank. Category series are re-ordered by slice size so the largest arc is the most opaque. SHAP bars split on a centre axis by sign. The light theme is a single <code>filter:invert(1)</code> with explicit double-inverted tokens for anything that owns a background, border and text colour.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 10 ================= -->
+    <section id="config">
+      <h2><span class="num">10</span> Config &amp; running</h2>
+      <p class="sub">Localhost only. The launcher starts both processes and opens the dashboard.</p>
+
+      <div class="grid-2">
+        <div class="card">
+          <h4>Commands</h4>
+          <pre class="tree"><i># backend (:8000)</i>
+pip install -r requirements.txt
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+
+<i># frontend (:5173)</i>
+cd frontend
+npm install
+npm run dev          <i># vite --host 127.0.0.1</i>
+npm run build        <i># → frontend/dist</i>
+
+<i># offline intelligence CLI</i>
+python -m modules.fraud_intelligence</pre>
+        </div>
+
+        <div class="card">
+          <h4>Environment</h4>
+          <div class="table-wrap" style="border:none">
+            <table>
+              <tbody>
+                <tr><td><code>GROQ_API_KEY</code></td><td>unset → local explanation fallback only</td></tr>
+                <tr><td><code>FRAUDSHIELD_AI_MODEL</code></td><td><code>openai/gpt-oss-20b</code></td></tr>
+                <tr><td><code>FRAUDSHIELD_DB_PATH</code></td><td><code>data/fraudshield.db</code></td></tr>
+                <tr><td><code>FRAUDSHIELD_MASTER_PATH</code></td><td><code>data/FraudShield_Master.csv</code></td></tr>
+                <tr><td><code>FRAUDSHIELD_SOURCE_TIMEZONE</code></td><td><code>Asia/Kolkata</code> for naive source timestamps</td></tr>
+                <tr><td><code>FRAUDSHIELD_AUTO_SCORE</code></td><td><code>1</code> — <code>0</code> disables import scoring</td></tr>
+                <tr><td><code>FRAUDSHIELD_AUTO_DRIFT</code></td><td><code>0</code> — the launcher sets <code>1</code></td></tr>
+                <tr><td><code>FRAUDSHIELD_DRIFT_INTERVAL_SECONDS</code></td><td><code>1800</code> (min 60)</td></tr>
+                <tr><td><code>FRAUDSHIELD_DRIFT_MIN_REFERENCE_ROWS</code></td><td><code>500</code> before a baseline may advance</td></tr>
+                <tr><td><code>FRAUDSHIELD_IMPORT_MAX_MB</code></td><td><code>0</code> = no app-level cap</td></tr>
+                <tr><td><code>VITE_API_BASE_URL</code></td><td><code>http://127.0.0.1:8000</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="note">
+        <p><b>Reset is a separate, guarded procedure.</b> <code>RESET FRAUDSHIELD.bat</code> refuses if either port
+        is in use, the folder name is wrong, the schema contains unknown tables, or disk space is insufficient; it
+        then requires the literal word <code>RESET</code>, deletes rows inside an exclusive transaction, truncates
+        the master CSV to its 45-column header, clears monitoring snapshots, and re-verifies with
+        <code>PRAGMA integrity_check</code> + <code>VACUUM</code>. There is no undo.</p>
+      </div>
+    </section>
+
+    <!-- ================= 11 ================= -->
+    <section id="limits">
+      <h2><span class="num">11</span> Design rules</h2>
+      <p class="sub">What the code guarantees, and what it deliberately does not attempt.</p>
+
+      <div class="grid-2">
+        <div class="card">
+          <h4>Correctness invariants</h4>
+          <ul>
+            <li>Features use only rows <b>strictly earlier</b> than the transaction — no same-timestamp leakage.</li>
+            <li>Predictions are keyed by <b>(transaction, model_version)</b>; activation never rewrites history.</li>
+            <li>Batch and automatic scoring <b>never overwrite</b> a manual result (<code>INSERT OR IGNORE</code>).</li>
+            <li>Activation requires <b>explicit approval + reason + identical feature schema</b>.</li>
+            <li>An import commits its data and its recovery marker in the <b>same SQLite transaction</b>.</li>
+            <li>The drift baseline advances only on <b>≥500 rows and all-Low drift</b>.</li>
+            <li>Assistant SQL is validated and runs on a <b>read-only</b> connection.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>Known boundaries, by design</h4>
+          <ul>
+            <li>No authentication: the API trusts its localhost CORS allow-list.</li>
+            <li>No ground-truth labels ⇒ no accuracy / precision / recall anywhere; comparisons are behavioural.</li>
+            <li>The import lock on activation is enforced in the UI, not the server.</li>
+            <li>Import preview state is in memory; a restart expires an unconfirmed preview.</li>
+            <li>One process only — module-level locks do not coordinate across uvicorn workers.</li>
+            <li>The master CSV rebuild is O(dataset) and runs synchronously after each confirmed import.</li>
+            <li>SQLite with 1 M rows means aggregates are indexed, but the first full-history query can be slow.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 12 ================= -->
+    <section id="tree">
+      <h2><span class="num">12</span> Code inventory</h2>
+      <p class="sub">Every file that participates in a request, a worker, or the model and evidence lifecycle.</p>
+
+      <pre class="tree"><b>Fraud Shield/</b>
+├── <b>backend/</b>
+│   ├── main.py                <i>app factory · CORS · lifespan · /health · /api/v1/events</i>
+│   ├── database.py            <i>get_connection() contextmanager · schema DDL · FRAUDSHIELD_DB_PATH</i>
+│   ├── <b>routers/</b>            <i>13 files — HTTP only; each owns its APIRouter prefix</i>
+│   ├── <b>services/</b>           <i>12 files — no FastAPI imports except HTTPException</i>
+│   └── schemas/transaction.py <i>pydantic response models for the ledger</i>
+├── <b>modules/</b>
+│   ├── fraud_intelligence.py  <i>offline analysis CLI + PSI primitives shared with drift_service</i>
+│   └── report_paths.py        <i>reports/&lt;module&gt; directory helper</i>
+├── <b>frontend/</b>
+│   ├── src/App.jsx            <i>shell + 11 views + charts + SHAP panels</i>
+│   ├── src/api.js             <i>request() · qs() · subscribeChanges() SSE/poll</i>
+│   ├── src/Assistant.jsx      <i>chat, flagged list, markdown answers</i>
+│   ├── src/Markdown.jsx       <i>dependency-free markdown → React</i>
+│   └── dist/                  <i>production build served by any static host</i>
+├── <b>models/</b>
+│   ├── fraud_model.pkl        <i>“original” pipeline (preprocessor + classifier)</i>
+│   ├── versions/*.pkl         <i>hist_gradient_boosting · random_forest · logistic_regression</i>
+│   ├── active_model.json      <i>the only mutable model file</i>
+│   └── model_management_audit.jsonl
+├── <b>data/</b>
+│   ├── fraudshield.db         <i>15 tables</i>
+│   ├── FraudShield_Master.csv <i>45 engineered columns, atomically replaced</i>
+│   └── fraud_intelligence/    <i>train_data.csv · test_data.csv (time split)</i>
+├── <b>reports/fraud_intelligence/</b>
+│   ├── drift_report.csv …     <i>retrospective 80/20 PSI report</i>
+│   └── automatic/             <i>baseline.csv · latest.json · history.jsonl · state.json</i>
+├── requirements.txt           <i>pinned backend stack</i>
+├── START FRAUDSHIELD.bat      <i>uvicorn :8000 + vite :5173 + browser</i>
+└── RESET FRAUDSHIELD.bat      <i>guarded, verified full data reset</i></pre>
+    </section>
+
+    <footer>
+      <span>FraudShield · architecture generated from source · 49 routes, 13 routers, 12 services, 15 tables</span>
+      <span>alerts are model signals, not confirmed fraud</span>
+    </footer>
+  </main>
+</div>
+<script>
+(() => {
+  "use strict";
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+  /* ================= tabs ================= */
+  document.querySelectorAll("[data-tabs]").forEach(set => {
+    const btns = [...set.querySelectorAll("[data-tab]")];
+    const panels = [...set.querySelectorAll("[data-panel]")];
+    const show = id => {
+      btns.forEach(b => b.classList.toggle("on", b.dataset.tab === id));
+      panels.forEach(p => p.classList.toggle("on", p.dataset.panel === id));
+    };
+    btns.forEach(b => b.addEventListener("click", () => show(b.dataset.tab)));
+    if (btns[0]) show(btns[0].dataset.tab);
+  });
+
+  /* ================= module graph ================= */
+  const ROUTERS = [
+    ["transactions", "sync read"],
+    ["transaction_import", "threaded job"],
+    ["predictions", "sync + thread"],
+    ["auto_alerts", "sync read"],
+    ["multi_model_analysis", "sync · SHAP"],
+    ["explanations", "sync · SHAP"],
+    ["customers", "direct SQL"],
+    ["analytics", "direct SQL · cache"],
+    ["monitoring", "sync read"],
+    ["model_management", "sync write"],
+    ["model_evaluation", "threaded job"],
+    ["cases", "direct CRUD"],
+    ["assistant", "sync · LLM"]
+  ];
+
+  const SERVICES = [
+    "transaction_service", "import_service", "import_management", "master_excel",
+    "auto_scoring", "prediction_service", "prediction_history", "model_registry",
+    "multi_model_analysis", "drift_service", "model_evaluation", "assistant"
+  ];
+
+  const STORAGE = [
+    ["tx", "transactions", "ledger"],
+    ["cu", "customers", "registry"],
+    ["cs", "investigation_cases", "cases"],
+    ["imp", "fs_imports", "import journal"],
+    ["improw", "fs_import_rows", "insert ledger"],
+    ["res", "fs_prediction_results", "results"],
+    ["bat", "fs_prediction_batches", "batch runs"],
+    ["scj", "fs_scoring_jobs", "job cursor"],
+    ["aut", "fs_auto_predictions", "import links"],
+    ["evl", "fs_model_evaluations ×3", "runs + results"],
+    ["drift", "fs_adaptive_drift", "PSI rows"],
+    ["mem", "fs_assistant_memory", "20 turns"],
+    ["csv", "master CSV", "45 columns"],
+    ["models", "models/ + audit", "4 artifacts"],
+    ["rep", "reports/", "PSI snapshots"]
+  ];
+
+  const R2S = {
+    transactions: ["transaction_service"],
+    transaction_import: ["import_service", "import_management", "master_excel", "auto_scoring", "drift_service"],
+    predictions: ["prediction_service", "prediction_history", "model_registry", "auto_scoring"],
+    auto_alerts: ["auto_scoring", "model_registry"],
+    multi_model_analysis: ["multi_model_analysis"],
+    explanations: ["prediction_service"],
+    monitoring: ["drift_service"],
+    model_management: ["model_registry"],
+    model_evaluation: ["model_evaluation"],
+    assistant: ["assistant"]
+  };
+
+  const R2D = {
+    customers: ["cu", "tx"],
+    analytics: ["tx", "cu"],
+    cases: ["cs"],
+    monitoring: ["drift", "rep", "tx"]
+  };
+
+  const S2D = {
+    transaction_service: ["tx"],
+    import_service: ["tx", "cu", "improw", "imp"],
+    import_management: ["imp", "improw"],
+    master_excel: ["csv", "tx", "cu"],
+    auto_scoring: ["scj", "aut", "res"],
+    prediction_service: ["models", "tx", "cu"],
+    prediction_history: ["res", "bat"],
+    model_registry: ["models"],
+    multi_model_analysis: ["res", "models"],
+    drift_service: ["drift", "rep", "csv"],
+    model_evaluation: ["evl", "models"],
+    assistant: ["mem", "res"]
+  };
+
+  const host = document.getElementById("modGraph");
+  if (host) {
+    const H = 38, START = 76, TOP = 52;
+    const COL = {
+      r: { x: 8, w: 200, gap: 58 },
+      s: { x: 330, w: 230, gap: 60 },
+      d: { x: 660, w: 236, gap: 52 }
+    };
+    const pos = new Map();
+    const nodes = [], edges = [];
+
+    const makeNode = (id, x, y, w, label, sub, single) => {
+      pos.set(id, { x, y, w });
+      nodes.push(`<g class="g-node" data-id="${esc(id)}" tabindex="0" aria-label="${esc(label)}">
+        <rect x="${x}" y="${y}" width="${w}" height="${H}" rx="9"></rect>
+        <text x="${x + 13}" y="${y + (single ? 24 : 16)}">${esc(label)}</text>
+        ${sub && !single ? `<text class="sub" x="${x + 13}" y="${y + 30}">${esc(sub)}</text>` : ""}
+      </g>`);
+    };
+
+    ROUTERS.forEach(([name, kind], i) =>
+      makeNode("r:" + name, COL.r.x, START + i * COL.r.gap, COL.r.w, name, kind));
+
+    SERVICES.forEach((name, i) =>
+      makeNode("s:" + name, COL.s.x, START + i * COL.s.gap + 28, COL.s.w, name, "", true));
+
+    STORAGE.forEach(([key, name, sub], i) =>
+      makeNode("d:" + key, COL.d.x, START + i * COL.d.gap, COL.d.w, name, sub));
+
+    const addEdge = (a, b, dashed) => {
+      const A = pos.get(a), B = pos.get(b);
+      if (!A || !B) return;
+      const x1 = A.x + A.w, y1 = A.y + H / 2;
+      const x2 = B.x, y2 = B.y + H / 2;
+      const dx = Math.max(70, (x2 - x1) * 0.42);
+      edges.push(`<path class="g-edge${dashed ? " dash" : ""}" data-a="${esc(a)}" data-b="${esc(b)}"
+        d="M${x1} ${y1} C${x1 + dx} ${y1} ${x2 - dx} ${y2} ${x2} ${y2}"></path>`);
+    };
+
+    Object.keys(R2S).forEach(r => R2S[r].forEach(s => addEdge("r:" + r, "s:" + s, false)));
+    Object.keys(S2D).forEach(s => S2D[s].forEach(d => addEdge("s:" + s, "d:" + d, false)));
+    Object.keys(R2D).forEach(r => R2D[r].forEach(d => addEdge("r:" + r, "d:" + d, true)));
+
+    const height = Math.max(
+      START + ROUTERS.length * COL.r.gap,
+      START + SERVICES.length * COL.s.gap,
+      START + STORAGE.length * COL.d.gap
+    ) + 26;
+
+    host.innerHTML = `<svg class="modgraph" viewBox="0 0 900 ${height}" role="img"
+      aria-label="FraudShield module graph: routers, services and storage">
+      <text class="col-head" x="${COL.r.x}" y="38"><tspan class="big">13</tspan>  routers</text>
+      <text class="col-head" x="${COL.s.x}" y="38"><tspan class="big">12</tspan>  services</text>
+      <text class="col-head" x="${COL.d.x}" y="38"><tspan class="big">15</tspan>  tables &amp; files</text>
+      <g class="g-edges">${edges.join("")}</g>
+      <g class="g-nodes">${nodes.join("")}</g>
+    </svg>`;
+
+    const svg = host.querySelector("svg");
+    const nodeEls = new Map();
+    svg.querySelectorAll(".g-node").forEach(n => nodeEls.set(n.dataset.id, n));
+    const edgeEls = [...svg.querySelectorAll(".g-edge")];
+
+    const focusNode = id => {
+      const linked = new Set([id]);
+      const hot = new Set();
+      edgeEls.forEach(e => {
+        if (e.dataset.a === id || e.dataset.b === id) {
+          hot.add(e);
+          linked.add(e.dataset.a);
+          linked.add(e.dataset.b);
+        }
+      });
+      svg.classList.add("focus");
+      edgeEls.forEach(e => e.classList.toggle("on", hot.has(e)));
+      nodeEls.forEach((el, nid) => el.classList.toggle("on", linked.has(nid)));
+    };
+    const clearFocus = () => {
+      svg.classList.remove("focus");
+      edgeEls.forEach(e => e.classList.remove("on"));
+      nodeEls.forEach(el => el.classList.remove("on"));
+    };
+
+    nodeEls.forEach((el, id) => {
+      el.addEventListener("mouseenter", () => focusNode(id));
+      el.addEventListener("mouseleave", clearFocus);
+      el.addEventListener("focus", () => focusNode(id));
+      el.addEventListener("blur", clearFocus);
+    });
+  }
+
+  /* ================= API catalogue ================= */
+  const R = [
+    ["Core","GET","/health","health()","literal dict probe","—"],
+    ["Core","SSE","/api/v1/events","synchronization_events()","PRAGMA data_version + active_model.json mtime, 1 s cadence","—"],
+
+    ["Transactions","GET","/transactions","transactions()","transaction_service.list_transactions (filter/sort/paginate)","—"],
+    ["Transactions","GET","/transactions/{transaction_id}","transaction_detail()","transaction_service.get_transaction","—"],
+    ["Transactions","POST","/transactions/analyze","analyze_transaction()","multi_model_analysis.analyze + SHAP","fs_prediction_results"],
+
+    ["Imports","POST","/transactions/import","upload()","import_service.preview_workbook in a thread","fs_imports + temp .xlsx"],
+    ["Imports","GET","/transactions/import/history","history()","import_management.history (100 newest)","—"],
+    ["Imports","GET","/transactions/import/active","active_import()","in-memory _active token","—"],
+    ["Imports","GET","/transactions/import/{job_id}","status()","memory job or durable _history_job()","—"],
+    ["Imports","POST","/transactions/import/{job_id}/confirm","confirm()","import_service.import_transactions → master_excel.sync_master","transactions, customers, fs_import_rows, master CSV"],
+    ["Imports","POST","/transactions/import/{job_id}/cancel","cancel()","unlink temp + status='cancelled'","fs_imports"],
+
+    ["Prediction","POST","/predictions","score()","prediction_service.predict + prediction_history.save(overwrite)","fs_prediction_results"],
+    ["Prediction","GET","/predictions/customer-summary","customer_summary()","SQL aggregate per customer for one version","—"],
+    ["Prediction","GET","/predictions/model","model_metadata()","model_registry.active_bundle","—"],
+    ["Prediction","GET","/predictions/history/transaction/{transaction_id}","transaction_history()","all versions + legacy_unverified","—"],
+    ["Prediction","GET","/predictions/history/customer/{customer_id}","customer_history()","GROUP BY model_version","—"],
+    ["Prediction","POST","/predictions/batch/start","start_batch()","auto_scoring.resume or _batch_worker thread","fs_prediction_batches, fs_prediction_results"],
+    ["Prediction","POST","/predictions/batch/stop","stop_batch()","_batch_stop / auto_scoring.pause()","fs_scoring_jobs"],
+    ["Prediction","GET","/predictions/batch/status","batch_status()","_status_for: live flags + DB progress","—"],
+    ["Prediction","GET","/predictions/batch/models","batch_models()","scored counts per model version","—"],
+    ["Prediction","GET","/predictions/customers","prediction_customers()","grouped customers: flagged / no_alert / all","—"],
+    ["Prediction","GET","/predictions/auto/status","auto_status()","auto_scoring.status (30 jobs)","—"],
+    ["Prediction","POST","/predictions/auto/resume","auto_resume()","auto_scoring.start()","fs_scoring_jobs"],
+    ["Prediction","GET","/predictions/alerts","alerts()","alert queue joined to transactions + import id","—"],
+    ["Prediction","GET","/explanations/{transaction_id}","explain()","shap.TreeExplainer on the saved pipeline","—"],
+
+    ["Analytics","GET","/analytics/overview","overview()","totals + 10 s in-process cache","—"],
+    ["Analytics","GET","/analytics/merchant-categories","merchant_categories()","case/space-normalised GROUP BY","—"],
+    ["Analytics","GET","/analytics/transaction-trends","trends()","hour/day/3-day/week/month/quarter/year buckets; ?full_history=true picks the interval from the data span","—"],
+    ["Analytics","GET","/analytics/status-distribution","status_distribution()","counts per transaction_status","—"],
+
+    ["Customers","GET","/customers/{customer_id}","profile()","customer row + lifetime statistics","—"],
+    ["Customers","GET","/customers/{customer_id}/transactions","history()","paginated ledger slice","—"],
+
+    ["Cases","POST","/cases","create_case()","insert status='open'","investigation_cases"],
+    ["Cases","GET","/cases","list_cases()","status filter, 100 max","—"],
+    ["Cases","GET","/cases/{case_id}","get_case()","single case","—"],
+    ["Cases","PATCH","/cases/{case_id}","update_case()","status + notes, timestamped","investigation_cases"],
+
+    ["Monitoring","GET","/monitoring/status","status()","DB counts, active model, automatic drift runtime","—"],
+    ["Monitoring","GET","/monitoring/history","monitoring_history()","history.jsonl + fs_adaptive_drift journal","—"],
+
+    ["Models","GET","/models","versions()","model_registry.list_models","—"],
+    ["Models","POST","/models/{version}/activate","activate()","schema check → atomic active_model.json → audit","active_model.json, audit jsonl"],
+    ["Models","POST","/model-evaluations","start()","snapshot inputs, spawn evaluation thread","fs_model_evaluations*"],
+    ["Models","GET","/model-evaluations","list_runs()","30 newest runs","—"],
+    ["Models","GET","/model-evaluations/dataset-size","get_dataset_size()","COUNT(transactions)","—"],
+    ["Models","GET","/model-evaluations/{run_id}","get_report()","aggregates, risk bands, disagreements","—"],
+    ["Models","POST","/model-evaluations/{run_id}/cancel","cancel_run()","status='cancelling' (cooperative)","fs_model_evaluations"],
+
+    ["Assistant","GET","/assistant/status","assistant_status()","provider, model, memory, feature flags","—"],
+    ["Assistant","GET","/assistant/flagged","flagged_transactions()","alerted transactions ready to explain","—"],
+    ["Assistant","GET","/assistant/explain/{transaction_id}","explain_transaction()","deterministic Markdown, no LLM needed","—"],
+    ["Assistant","POST","/assistant/chat","assistant_chat()","LangChain tools + memory","fs_assistant_memory"],
+    ["Assistant","DELETE","/assistant/memory/{session_id}","clear_assistant_memory()","forget one session","fs_assistant_memory"]
+  ];
+
+  const body = document.getElementById("apiBody");
+  const count = document.getElementById("apiCount");
+  const input = document.getElementById("apiFilter");
+  const buttons = [...document.querySelectorAll(".filter-bar button")];
+  let tag = "all";
+
+  const cls = m => m === "GET" ? "m-get" : m === "POST" ? "m-post" : m === "PATCH" ? "m-patch" : m === "DELETE" ? "m-del" : "m-sse";
+
+  const render = () => {
+    const q = (input.value || "").trim().toLowerCase();
+    const rows = R.filter(r => {
+      if (tag !== "all" && r[0] !== tag) return false;
+      return !q || r.join(" ").toLowerCase().includes(q);
+    });
+    body.innerHTML = rows.map(r => `
+      <tr>
+        <td><span class="method ${cls(r[1])}">${r[1]}</span></td>
+        <td class="mono">${esc(r[2])}</td>
+        <td><span class="mono" style="color:#2b3037">${esc(r[3])}</span></td>
+        <td style="color:var(--muted)">${esc(r[4])}</td>
+        <td class="${r[5] === "—" ? "w-read" : "w-write"}">${r[5] === "—" ? "—" : "<span class='mono' style='font-size:11.5px'>" + esc(r[5]) + "</span>"}</td>
+      </tr>`).join("") || `<tr><td colspan="5" style="padding:22px;color:var(--dim)">No route matches that filter.</td></tr>`;
+    count.textContent = rows.length + " / " + R.length + " routes";
+  };
+
+  if (body && input) {
+    input.addEventListener("input", render);
+    buttons.forEach(b => b.addEventListener("click", () => {
+      tag = b.dataset.tag;
+      buttons.forEach(x => x.classList.toggle("on", x === b));
+      render();
+    }));
+    render();
+  }
+
+  /* ================= scroll spy ================= */
+  const links = [...document.querySelectorAll(".nav a")];
+  const sections = links.map(a => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+  const setActive = id => links.forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#" + id));
+
+  if ("IntersectionObserver" in window) {
+    const seen = new Map();
+    const io = new IntersectionObserver(entries => {
+      entries.forEach(e => seen.set(e.target.id, e.intersectionRatio));
+      let best = null, ratio = 0;
+      seen.forEach((v, k) => { if (v > ratio) { ratio = v; best = k; } });
+      if (best) setActive(best);
+    }, { rootMargin: "-15% 0px -55% 0px", threshold: [0, .15, .35, .6, .9] });
+    sections.forEach(s => io.observe(s));
+  }
+})();
+</script>
+</body>
+</html>

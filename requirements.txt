@@ -1,0 +1,24 @@
+Python version: 3.14.3
+Backend and REST API
+fastapi==0.141.1
+uvicorn==0.52.4
+pydantic==2.13.5
+python-multipart==0.0.32
+Data processing
+numpy==2.4.3
+pandas==3.0.1
+scipy==1.17.1
+openpyxl==3.1.5
+Machine learning
+scikit-learn==1.8.0
+xgboost==3.4.1
+joblib==1.5.3
+Explainable AI
+shap==0.54.1
+AI assistant (LangChain prompt templates, tool calling and memory)
+langchain-core==1.8.5
+langchain-groq==1.2.1
+Data visualization
+matplotlib==3.10.8
+Time zone support
+tzdata==2025.3
